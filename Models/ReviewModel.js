@@ -1,3 +1,4 @@
+
 import mongoose from "mongoose";
 
 const ReviewSchema = new mongoose.Schema(
@@ -5,13 +6,21 @@ const ReviewSchema = new mongoose.Schema(
     product: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "Product",
-      required: true,
+      required: false,
+      default: null,
     },
 
     user: {
       type: String,
       required: true,
       trim: true,
+    },
+
+    email: {
+      type: String,
+      trim: true,
+      lowercase: true,
+      default: "",
     },
 
     rating: {

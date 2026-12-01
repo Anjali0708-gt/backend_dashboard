@@ -1,6 +1,11 @@
 import bcrypt from "bcryptjs";
 import CustomerModel from "../Models/customer.js";
 import {sendmail}from '../util/sendOtp.js'
+import {
+  sendSafeMail,
+  buildRegisterEmail,
+  buildLoginEmail,
+} from "../util/emailTemplates.js";
 import mongoose, { trusted } from "mongoose";
 import jwt from 'jsonwebtoken';
 export const getAll = async (req, res) => {
@@ -57,6 +62,12 @@ export const signin = async (req, res) => {
 
         await user.save();
 
+        await sendSafeMail(
+            user.email,
+            "Welcome to VK Stitch Studio!",
+            buildRegisterEmail({ name: user.name, email: user.email })
+        );
+
         res.status(201).json({
             message: "data saved"
         });
@@ -102,6 +113,12 @@ export const Login = async (req, res) => {
             {
                 expiresIn: "1h"
             }
+        );
+
+        await sendSafeMail(
+            exist.email,
+            "Login Alert - VK Stitch Studio",
+            buildLoginEmail({ name: exist.name, email: exist.email })
         );
 
         return res.status(200).json({

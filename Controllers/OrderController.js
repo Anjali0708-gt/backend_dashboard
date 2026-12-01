@@ -1,33 +1,72 @@
+import mongoose from "mongoose";
 import OrderModel from "../Models/OrderModel.js";
+import ProductModel from "../Models/ProductModel.js";
 
-export const createOrder = async(req,res)=>{
+export const createOrder = async (req, res) => {
+  const decremented = [];
+  try {
+    const rawItems = Array.isArray(req.body.items)
+      ? req.body.items
+      : req.body.productId
+        ? [{ productId: req.body.productId, quantity: req.body.quantity || 1 }]
+        : [];
 
-    try{
+    for (const item of rawItems) {
+      const productId = String(item.productId || item.product?._id || item.product || "");
+      const qty = Math.max(1, Number(item.quantity || 1));
 
-        const order = new OrderModel(req.body);
+      if (!mongoose.Types.ObjectId.isValid(productId)) {
+        continue;
+      }
 
-        order.remaining = order.amount - order.advance;
+      const updated = await ProductModel.findOneAndUpdate(
+        { _id: productId, stock: { $gte: qty } },
+        { $inc: { stock: -qty } },
+        { new: true }
+      );
 
-        await order.save();
-
-        return res.status(201).json({
-            message:"Order Created",
-            order
+      if (!updated) {
+        await Promise.all(
+          decremented.map((d) =>
+            ProductModel.findByIdAndUpdate(d.productId, { $inc: { stock: d.qty } })
+          )
+        );
+        const existing = await ProductModel.findById(productId).select("name");
+        return res.status(400).json({
+          success: false,
+          message: existing
+            ? `${existing.name} is out of stock.`
+            : "Product not found.",
         });
+      }
 
+      decremented.push({ productId, qty });
     }
 
-    catch(err){
+    const order = new OrderModel(req.body);
+    order.remaining = order.amount - order.advance;
 
-        console.log(err);
+    await order.save();
 
-        return res.status(500).json({
-            message:"Server Error"
-        });
-
+    return res.status(201).json({
+      message: "Order Created",
+      order,
+    });
+  } catch (err) {
+    if (decremented.length > 0) {
+      await Promise.all(
+        decremented.map((d) =>
+          ProductModel.findByIdAndUpdate(d.productId, { $inc: { stock: d.qty } })
+        )
+      );
     }
+    console.log(err);
 
-}
+    return res.status(500).json({
+      message: "Server Error",
+    });
+  }
+};
 export const getOrders = async(req,res)=>{
 
     try{

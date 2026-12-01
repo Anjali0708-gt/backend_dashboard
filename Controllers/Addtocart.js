@@ -1,4 +1,5 @@
 import Cart from "../Models/Cartmodel.js";
+import Product from "../Models/ProductModel.js";
 import mongoose from "mongoose";
 
 // =======================
@@ -16,11 +17,28 @@ export const addToCart = async (req, res) => {
       return res.status(400).json({ message: "Invalid product ID" });
     }
 
+    const product = await Product.findById(productid);
+    if (!product) {
+      return res.status(404).json({ message: "Product not found" });
+    }
+
+    if (Number(product.stock ?? 0) <= 0) {
+      return res.status(400).json({ message: `${product.name} is out of stock` });
+    }
+
     let cart = await Cart.findOne({ user: userId });
     if (!cart) cart = new Cart({ user: userId, items: [] });
 
-    const existingItem = cart.items.find(i => i.product.toString() === productid);
-    if (existingItem) existingItem.quantity += 1;
+    const existingItem = cart.items.find(i => i.product?.toString() === productid);
+    const nextQty = existingItem ? existingItem.quantity + 1 : 1;
+
+    if (nextQty > Number(product.stock ?? 0)) {
+      return res.status(400).json({
+        message: `Only ${product.stock} unit(s) of ${product.name} available in stock`,
+      });
+    }
+
+    if (existingItem) existingItem.quantity = nextQty;
     else cart.items.push({ product: productid, quantity: 1 });
 
     await cart.save();

@@ -1,4 +1,5 @@
 import Product from "../Models/ProductModel.js";
+import Review from "../Models/ReviewModel.js";
 import Cloudinary from "../config/Clodinary.js";
 import streamifier from "streamifier";
 
@@ -25,8 +26,8 @@ export const getProducts = async (req, res) => {
 
     const filter = { active: true };
 
-    if (category) {
-      filter.category = category;
+    if (category && category.trim().toLowerCase() !== "all") {
+      filter.category = category.trim().toLowerCase();
     }
 
     if (minPrice !== undefined && minPrice !== "") {
@@ -77,12 +78,46 @@ export const getProducts = async (req, res) => {
       .lean()
       .exec();
 
-    console.log("Products found:", products.length);
+    // Attach real rating & review count from Review collection
+    const productIds = products.map((p) => p._id);
+    const reviewStats = productIds.length
+      ? await Review.aggregate([
+          { $match: { product: { $in: productIds } } },
+          {
+            $group: {
+              _id: "$product",
+              avgRating: { $avg: "$rating" },
+              reviewCount: { $sum: 1 },
+            },
+          },
+        ])
+      : [];
+
+    const statsByProductId = new Map(
+      reviewStats.map((stat) => [
+        String(stat._id),
+        {
+          rating: Number(stat.avgRating.toFixed(1)),
+          reviews: stat.reviewCount,
+        },
+      ])
+    );
+
+    const productsWithRatings = products.map((product) => {
+      const stats = statsByProductId.get(String(product._id));
+      return {
+        ...product,
+        rating: stats ? stats.rating : 0,
+        reviews: stats ? stats.reviews : 0,
+      };
+    });
+
+    console.log("Products found:", productsWithRatings.length);
 
     return res.status(200).json({
       success: true,
-      totalProducts: products.length,
-      products,
+      totalProducts: productsWithRatings.length,
+      products: productsWithRatings,
     });
   } catch (error) {
     console.error("GET PRODUCTS ERROR:", error);

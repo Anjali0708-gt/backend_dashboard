@@ -2,10 +2,13 @@ import express from "express";
 
 import {
   getAvailableSlots,
-  createAppointment
+  createAppointment,
+  getAllAppointments,
 } from "../Controllers/appointmentController.js";
 
 const router = express.Router();
+
+router.get("/", getAllAppointments);
 
 router.get("/slots", getAvailableSlots);
 

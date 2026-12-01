@@ -1,5 +1,34 @@
 import AppointmentModel from "../Models/AppointmentModel.js";
 import ServiceModel from "../Models/Servicemodel.js";
+import {
+  sendSafeMail,
+  buildAppointmentEmail,
+} from "../util/emailTemplates.js";
+
+
+// ============================================
+// GET ALL APPOINTMENTS (Admin / Reports)
+// ============================================
+
+export const getAllAppointments = async (req, res) => {
+  try {
+    const appointments = await AppointmentModel.find()
+      .populate("service", "name duration description image")
+      .sort({ createdAt: -1 });
+
+    res.status(200).json({
+      success: true,
+      total: appointments.length,
+      appointments,
+    });
+  } catch (error) {
+    res.status(500).json({
+      success: false,
+      message: "Failed to fetch appointments",
+      error: error.message,
+    });
+  }
+};
 
 
 // ============================================
@@ -170,6 +199,19 @@ export const createAppointment = async (req, res) => {
           "name duration description image"
         );
 
+    await sendSafeMail(
+      email,
+      "Appointment Confirmed - VK Stitch Studio",
+      buildAppointmentEmail({
+        name,
+        serviceName: populatedAppointment?.service?.name || selectedService.name,
+        date,
+        time,
+        phone,
+        appointmentId: populatedAppointment?._id || appointment._id,
+        notes,
+      })
+    );
 
     res.status(201).json({
       success: true,
